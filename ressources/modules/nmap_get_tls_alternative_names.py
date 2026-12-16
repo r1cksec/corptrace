@@ -3,20 +3,31 @@
 import sys
 import os
 import ipaddress
+import subprocess
 
 # check amount of passed arguments
 if (len(sys.argv) != 2):
     print("usage: {} ipRange ".format(sys.argv[0]))
-    print("Run nmap and scan IP Range for port 443 and extract Subject Alternative Name")
+    print("Run nmap reverse lookup on IP Range and scan port 443 to extract Subject Alternative Name")
     sys.exit(1)
+
+# used to sort resulting domains unique
+allDomains = []
+
+# reverse lookup of IP range (lines with hostname look like: Nmap scan report for host (ip))
+reverseLookup = subprocess.run(["nmap", "-sL", sys.argv[1]], capture_output=True, text=True)
+
+for line in reverseLookup.stdout.splitlines():
+    if ("Nmap scan report for " in line):
+        hostWithIp = line.split("Nmap scan report for ")[1]
+
+        if (" " in hostWithIp):
+            allDomains.append(hostWithIp.split(" ")[0])
 
 nmapCommand = "nmap --min-rate 300 -sT --script /usr/share/nmap/scripts/ssl-cert.nse -Pn -p 443 -n --open -oN "
 outFile = "/tmp/nmap-ssl-cert-" + sys.argv[1].replace("/","_") + ".nmap "
 nmapCommand2 = sys.argv[1] + " > /dev/null"
 os.system(nmapCommand + outFile + nmapCommand2)
-
-# used to sort resulting domains unique
-allDomains = []
 
 # grep certificate commonName and alternative name for each host
 with open("/tmp/nmap-ssl-cert-" + sys.argv[1].replace("/","_") + ".nmap") as nmapResult:

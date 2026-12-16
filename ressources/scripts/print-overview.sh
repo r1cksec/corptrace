@@ -58,14 +58,10 @@ function collectResults()
             then
                 cat "${pathToDir}/${nameScheme1}${domainName}${nameScheme2}" | awk -F ' ' '{print $2}' >> "${resultDir}/${resultType}_${domainName}"
 
-            elif [[ "${f}" == *"nmap_reverse_lookup-"* ]]
-            then
-                cat "${pathToDir}/${nameScheme1}${domainName}${nameScheme2}" | awk -F ' ' '{print $1}' >> "${resultDir}/${resultType}_${domainName}"
-
-			# only print domains, where the ip address does not appears more than 10 times
+            # only print domains, where the ip address (or cname target) does not appears more than 10 times (wildcards)
             elif [[ "${f}" == *"massdns-"* ]]
             then
-                cat "${pathToDir}/${nameScheme1}${domainName}${nameScheme2}" | grep " A " | grep -v "0.0.0.0" | awk '{count[$NF]++; lines[NR]=$0; ip[NR]=$NF} END {for (i=1; i<=NR; i++) if (count[ip[i]] <= 10) print lines[i]}' | awk -F " A " '{print $1}' | sed 's/\.$//' | sort -u >> "${resultDir}/${resultType}_${domainName}"
+                cat "${pathToDir}/${nameScheme1}${domainName}${nameScheme2}" | grep -E " (A|CNAME) " | grep -v "0.0.0.0" | awk '{count[$NF]++; lines[NR]=$0; ip[NR]=$NF} END {for (i=1; i<=NR; i++) if (count[ip[i]] <= 10) print lines[i]}' | awk '{print $1}' | sed 's/\.$//' | sort -u >> "${resultDir}/${resultType}_${domainName}"
 
             else
                 cat "${pathToDir}/${nameScheme1}${domainName}${nameScheme2}" >> "${resultDir}/${resultType}_${domainName}"
@@ -74,8 +70,8 @@ function collectResults()
 
             if [ -s "${resultDir}/${resultType}_${domainName}" ]
             then
-                # remove jq errors and no results found strings from results
-                sort -u "${resultDir}/${resultType}_${domainName}" | grep -v "jq: error \|parse error: \|No results found for: \|Domain not found" > "${resultDir}/${resultType}_${domainName}-temp"
+                # remove jq errors, no results found strings and empty lines (or lines containing only whitespace) from results
+                sort -u "${resultDir}/${resultType}_${domainName}" | grep -v "jq: error \|parse error: \|No results found for: \|Domain not found" | grep -v "^[[:space:]]*$" > "${resultDir}/${resultType}_${domainName}-temp"
                 mv "${resultDir}/${resultType}_${domainName}-temp" "${resultDir}/${resultType}_${domainName}"
             fi
         fi
@@ -94,7 +90,6 @@ collectResults "${resultDir}/zoomeye_get_rootdomains_from_domain" "zoomeye_get_r
 collectResults "${resultDir}/crtsh_get_rootdomains" "crtsh_get_rootdomains-" "" "rootdomains-company"
 collectResults "${resultDir}/shodan_get_rootdomains_from_company" "shodan_get_rootdomains_from_company-" ".txt" "rootdomains-company"
 collectResults "${resultDir}/urlscan_get_rootdomains_from_company" "urlscan_get_rootdomains_from_company-" ".txt" "rootdomains-company"
-collectResults "${resultDir}/whoxy_get_rootdomains" "whoxy_get_rootdomains-" "" "rootdomains-company"
 
 collectResults "${resultDir}/dnslytics_get_rootdomains" "dnslytics_get_rootdomains-" "" "rootdomains-ua"
 collectResults "${resultDir}/hackertarget_get_rootdomains_from_gid" "hackertarget_get_rootdomains_from_gid-" "" "rootdomains-ua"
@@ -102,7 +97,6 @@ collectResults "${resultDir}/hackertarget_get_rootdomains_from_gid" "hackertarge
 # create subdomain files
 collectResults "${resultDir}/hackertarget_get_rootdomains_from_cidr" "hackertarget_get_rootdomains_from_cidr-" "" "domains-cidr"
 collectResults "${resultDir}/nmap_get_tls_alternative_names" "nmap_get_tls_alternative_names-" "" "domains-cidr"
-collectResults "${resultDir}/nmap_reverse_lookup" "nmap_reverse_lookup-" "" "domains-cidr"
 collectResults "${resultDir}/networksdb_get_rootdomains_from_cidr" "networksdb_get_rootdomains_from_cidr-" ".txt" "domains-cidr"
 collectResults "${resultDir}/validin_get_rootdomains_from_cidr" "validin_get_rootdomains_from_cidr-" ".txt" "domains-cidr"
 
@@ -115,7 +109,6 @@ collectResults "${resultDir}/urlscan_get_subdomains" "urlscan_get_subdomains-" "
 # create email files
 collectResults "${resultDir}/gpg_get_emails" "gpg_get_emails-" "" "emails"
 collectResults "${resultDir}/hunter_get_emails" "hunter_get_emails-" ".txt" "emails"
-collectResults "${resultDir}/skymem_get_mails" "skymem_get_mails-" "" "emails"
 collectResults "${resultDir}/tomba_get_emails" "tomba_get_emails-" ".txt" "emails"
 
 # create ip range files

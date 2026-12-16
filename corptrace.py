@@ -1,11 +1,12 @@
 from argparse import RawTextHelpFormatter
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 import json
 import os
+import shlex
 import signal
 import subprocess
 import threading
-import time
 
 
 """Load JSON content of module configuration file.
@@ -26,25 +27,13 @@ removeOutFile = If this value is set to 1, the list will not contain:
 <outputFile>
 """
 def getVariablesFromString(syntax, removeOutFile):
-    possRequiredVars = []
+    requiredVars = []
     splittedSyntax = syntax.split("<")
 
     for currSpl in splittedSyntax:
         if (">" in currSpl):
             variableOfTempl = currSpl.split(">")
-            possRequiredVars.append(variableOfTempl[0])
-
-    # get all undefined variables inside json config of modules
-    requiredVars = []
-
-    # add if json key for module does not exist
-    for var in possRequiredVars:
-        try:
-            # check if json key exists
-            if (currModule[var]):
-                continue
-        except:
-            requiredVars.append(var)
+            requiredVars.append(variableOfTempl[0])
 
     if (removeOutFile == 1):
         if ("outputFile" in requiredVars):
@@ -86,7 +75,15 @@ sig = The type of signal, that should be catched.
 frame = The function that should be executed.
 """
 def signalHandler(sig, frame):
+    global stopExecution
     print ("\nCatched keyboard interrupt, exit programm!")
+
+    # stop queued modules and kill running ones (including subprocesses)
+    with processLock:
+        stopExecution = True
+
+        for proc in runningProcesses:
+            killProcessGroup(proc)
 
     try:
         print ("Remove empty directories and files before leaving...")
@@ -190,8 +187,8 @@ def createCommandFromTemplate(allExecutableModules):
             # skip <outputFile> and <outputDirectory>
             if (currArg != "outputFile" and currArg != "outputDirectory"):
                 # replace argument in syntax
-                exeString = exeString.replace("<" + currArg + ">", 
-                                              vars(args)[currArg])
+                escapedValue = vars(args)[currArg].replace("'", "'\\''")
+                exeString = exeString.replace("<" + currArg + ">", escapedValue)
                 moduleOutName = moduleOutName + "-" + vars(args)[currArg]
 
         # remove unwanted chars from output
@@ -217,13 +214,14 @@ def createCommandFromTemplate(allExecutableModules):
                     os.makedirs(moduleOutPath)
  
             # replace <outputDirectory> in syntax
-            exeString = exeString.replace("<outputDirectory>", moduleOutPath)
+            exeString = exeString.replace("<outputDirectory>",
+                                          shlex.quote(moduleOutPath))
 
             # append file extension
             moduleOutFile = moduleOutPath + ".txt" 
         
         # replace <outputFile> in syntax
-        exeString = exeString.replace("<outputFile>", moduleOutFile)
+        exeString = exeString.replace("<outputFile>", shlex.quote(moduleOutFile))
         
         # check if tool has already been executed
         if (os.path.exists(moduleOutFile)):
@@ -235,34 +233,71 @@ def createCommandFromTemplate(allExecutableModules):
     return allCommands
 
 
-"""Return exit status for executed command.
-Create thread and execute given tool.
+"""Kill the process group of the given process (the shell and all its children).
 
-threading.Thread = The command that will be executed inside a shell.
-moduleName = The name of the module 
-that will be printed after successfull execution.
+proc = The process whose group will be killed.
 """
-class threadForModule(threading.Thread):
-    def __init__(self, command, moduleName):
-        threading.Thread.__init__(self)
-        self.command = command
-        self.moduleName = moduleName
+def killProcessGroup(proc):
+    try:
+        os.killpg(proc.pid, signal.SIGKILL)
+    except ProcessLookupError:
+        pass
 
-    def run(self):
-        # check if modules should only be printed
-        if (args.execute):
-            try:
-                # run command in new shell and wait for termination
-                subprocess.check_output(self.command, shell=True, 
-                                        timeout=float(args.timeout))
-                print(f"{bcolor.green}###[DONE]###\t{bcolor.ends} "
-                      + self.moduleName)
-                return(0)
 
-            except subprocess.CalledProcessError as exc:
-                # print error message
-                print(f"{bcolor.red}###[ERROR]###\t{bcolor.ends} " + self.command)
-                return(1)
+"""Return exit status for executed command.
+Execute given tool inside a worker thread of the thread pool.
+
+command = The command that will be executed inside a shell.
+moduleName = The name of the module that will be printed after successfull execution.
+position = The position of the module in the list of executed modules.
+"""
+def runModule(command, moduleName, position):
+    with processLock:
+        # do not start new modules after user interrupt
+        if (stopExecution):
+            return(1)
+
+        if (args.verbose):
+            print(f"{bcolor.blue}###[START]###\t{bcolor.ends} "
+                  + command + " - " + str(position)
+                  + "/" + str(amountOfExecModules))
+        else:
+            print(f"{bcolor.blue}###[START]###\t{bcolor.ends} "
+                  + moduleName + " - " + str(position)
+                  + "/" + str(amountOfExecModules))
+
+        # run command in new shell inside its own process group (CTRL + C will stop all processes)
+        proc = subprocess.Popen(command, shell=True,
+                                stdout=subprocess.DEVNULL,
+                                start_new_session=True)
+        runningProcesses.add(proc)
+
+    # timeout of 0 disables the timeout
+    if (float(args.timeout) == 0):
+        timeout = None
+    else:
+        timeout = float(args.timeout)
+
+    try:
+        returnCode = proc.wait(timeout=timeout)
+
+    except subprocess.TimeoutExpired:
+        killProcessGroup(proc)
+        proc.wait()
+        print(f"{bcolor.red}###[TIMEOUT]###\t{bcolor.ends} " + moduleName)
+        return(1)
+
+    finally:
+        with processLock:
+            runningProcesses.discard(proc)
+
+    if (returnCode != 0):
+        # print error message
+        print(f"{bcolor.red}###[ERROR]###\t{bcolor.ends} " + command)
+        return(1)
+
+    print(f"{bcolor.green}###[DONE]###\t{bcolor.ends} " + moduleName)
+    return(0)
 
 
 """MAIN
@@ -279,8 +314,12 @@ python3 corptrace.py -o /tmp/out -d r1cksec.de
 Execute modules for given github user:
 python3 corptrace.py -o /tmp/out -gu r1cksec -e
 
-Print syntax of modules for given file containing domains:
-python3 corptrace.py -o /tmp/out -f /tmp/domains -v
+Print syntax of modules for given file containing domains (-fd: only domains, one per line):
+python3 corptrace.py -o /tmp/out -fd /tmp/domains -v
+
+Screenshot port 80, 443, 8080 and 8443 of each host in a file (-fh: domains and/or IP ranges in CIDR notation, one per line).
+Only used by gowitness_screenshot_hosts (risk level 3), repeated runs extend the same database:
+python3 corptrace.py -o /tmp/out -fh /tmp/hosts -rl 3 -e
 
 Only execute modules that contain at least one of the given substring in their name:
 python3 corptrace.py -o /tmp/out -c 'companyName' -im shodan -e
@@ -333,8 +372,8 @@ argumentParser.add_argument("-to",
                             dest="timeout",
                             help = "maximal time that a single thread"
                                  + " is allowed to run"
-                                 + " in seconds (default 1200)",
-                            default = "1200")
+                                 + " in seconds (default 1800, 0 disables the timeout)",
+                            default = "1800")
 
 argumentParser.add_argument("-rl",
                             "--riskLevel",
@@ -427,6 +466,11 @@ if (argumentFlag == "0"):
     print(allCapitalLetters)
     exit(1)
 
+# processes of running modules, used to kill them on ctrl + c
+runningProcesses = set()
+processLock = threading.Lock()
+stopExecution = False
+
 # catch ctrl + c
 signal.signal(signal.SIGINT, signalHandler)
 
@@ -445,51 +489,30 @@ executableModules = getMatchingModules()
 # create commands from template
 commandsToExecute = createCommandFromTemplate(executableModules)
 
-# this variable will contain the running threads
-threads = []
-
 # used to print amount of modules count finished modules
 amountOfExecModules = len(commandsToExecute)
-counter = 1
 
-for runCommand in commandsToExecute:
+if (args.execute):
     # execute modules inside parallel threads
-    if (args.execute):
-        if (args.verbose):
-            print(f"{bcolor.blue}###[START]###\t{bcolor.ends} "
-                  + runCommand[0] + " - " + str(counter)
-                  + "/" + str(amountOfExecModules))
-        else:
-            print(f"{bcolor.blue}###[START]###\t{bcolor.ends} "
-                 + runCommand[1] + " - " + str(counter)
-                  + "/" + str(amountOfExecModules))
+    executor = ThreadPoolExecutor(max_workers=int(args.threadAmount))
 
-        counter += 1
+    for counter, runCommand in enumerate(commandsToExecute, start=1):
+        executor.submit(runModule, runCommand[0], runCommand[1], counter)
 
-        while 1:
-            # run 5 threads in parallel
-            if (threading.active_count() <= int(args.threadAmount)):
-                currThread = threadForModule(runCommand[0], runCommand[1])
-                threads.append(currThread)
-                currThread.start()
-                break
+    # wait for all modules to finish
+    executor.shutdown(wait=True)
 
-            else:
-                time.sleep(3)
-
-    else:
+else:
+    for runCommand in commandsToExecute:
         if (args.verbose):
             print(runCommand[0])
         else:
             print(runCommand[1])
-
-# wait for all modules to finish
-for x in threads:
-    x.join()
 
 if (args.execute):
     # remove empty directories
     for directory in os.scandir(args.output):
         if os.path.isdir(directory) and not os.listdir(directory):
             os.rmdir(directory)
+
 

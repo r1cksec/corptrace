@@ -12,26 +12,102 @@ else
     exit 1
 fi
 
-companyNameOld=${1}
+# results per request and maximal amount of requests per search (limits the api quota usage)
+pageSize=100
+maxPages=10
+
+tempDir=$(mktemp -d)
+
+# urlscan uses the elasticsearch query string syntax (convert to lower case and escape special chars)
+function escapeQuery()
+{
+    echo "${1}" | tr '[:upper:]' '[:lower:]' | sed 's/[][+=&|><!(){}^"~*?:\\/-]/\\&/g'
+}
+
+# run search query and write the results of all pages to the given json file
+function searchAllPages()
+{
+    local query="${1}"
+    local jsonFile="${2}"
+    local searchAfter=""
+    local response=""
+    local count=0
+
+    : > "${tempDir}/pages"
+    rm -f "${tempDir}/error"
+
+    for ((page = 1; page <= maxPages; page++))
+    do
+        # the query is url encoded by curl
+        local curlArgs=(-s -G "https://urlscan.io/api/v1/search/" -H "API-Key: ${apiKey}" --data-urlencode "q=${query}" --data-urlencode "size=${pageSize}")
+
+        if [ -n "${searchAfter}" ]
+        then
+            curlArgs+=(--data-urlencode "search_after=${searchAfter}")
+        fi
+
+        response=$(curl "${curlArgs[@]}")
+
+        # stop on errors (e.g. invalid api key or exceeded quota) and keep the error message
+        if ! echo "${response}" | jq -e '.results | type == "array"' > /dev/null 2>&1
+        then
+            echo "${response}" > "${tempDir}/error"
+            break
+        fi
+
+        echo "${response}" | jq -c '.results' >> "${tempDir}/pages"
+
+        # the last page contains less results than requested
+        count=$(echo "${response}" | jq '.results | length')
+
+        if [ "${count}" -lt "${pageSize}" ]
+        then
+            break
+        fi
+
+        # next page starts after the sort values of the last result
+        searchAfter=$(echo "${response}" | jq -r '.results[-1].sort | map(tostring) | join(",")')
+    done
+
+    if [ -f "${tempDir}/error" ]
+    then
+        jq -c -s --rawfile error "${tempDir}/error" '{results: (add // []), error: $error}' "${tempDir}/pages" > "${jsonFile}"
+    else
+        jq -c -s '{results: (add // [])}' "${tempDir}/pages" > "${jsonFile}"
+    fi
+}
+
+# print rootdomains of the tasked and the final page domain (ip addresses are skipped and use apexDomain of urlscan in order to handle public suffixes like co.uk)
+function getRootdomains()
+{
+    jq -r '.results[] | .task, .page
+           | select(. != null and (.domain // "") != "")
+           | select(.domain | test("^[0-9.]+$") | not)
+           | (.apexDomain // (.domain | split(".") | .[-2:] | join(".")))' "${1}"
+}
+
+companyNameOld="${1}"
+outPath="${2}"
+
 # add * to company name for wildcard search
-companyName=$(echo "*${1}*" | sed 's/ /*/g')
-firstCompanyName=$(echo "${companyNameOld}" | cut -d " " -f 1)
-outPath=${2}
+companyName="*$(escapeQuery "${companyNameOld}" | sed 's/ /*/g')*"
+firstCompanyName=$(escapeQuery "$(echo "${companyNameOld}" | cut -d " " -f 1)")
+
+saveFile="$(echo "${companyNameOld}" | sed 's/[^[:alnum:]]/_/g')"
+jsonDomain="${outPath}/urlscan-rootdomains-domain-${saveFile}.json"
+jsonFile="${outPath}/urlscan-rootdomains-filename-${saveFile}.json"
 
 # search using domain: filter
-resultDomain=$(curl -s "https://urlscan.io/api/v1/search/?q=domain:${companyName}*" -H "API-Key: ${apiKey}")
-grepResultDomains=$(echo "${resultDomain}" | jq -r ".results[] | .task .domain, .page .domain" | grep -v -E '([0-9]*\.){3}[0-9]*' | awk -F '.' '{print $(NF-1)"."$NF}')
+searchAllPages "domain:${companyName}" "${jsonDomain}"
 
 # search using filename: filter
-fileName="${firstCompanyName}.*"
-resultFile=$(curl -s "https://urlscan.io/api/v1/search/?q=filename:${fileName}" -H "API-Key: ${apiKey}")
-grepResultFile=$(echo "${resultFile}" | jq -r ".results[] | .task .domain, .page .domain" | grep -v -E '([0-9]*\.){3}[0-9]*' | awk -F '.' '{print $(NF-1)"."$NF}')
+searchAllPages "filename:${firstCompanyName}.*" "${jsonFile}"
 
-# write json output to file
-saveFile="$(echo "${companyNameOld}" | sed 's/[^[:alnum:]]/_/g')"
-echo "${resultDomain}" | jq -c > ${outPath}/urlscan-rootdomains-domain-${saveFile}.json
-echo "${resultFile}" | jq -c > ${outPath}/urlscan-rootdomains-filename-${saveFile}.json
+# print results of both searches
+{
+    getRootdomains "${jsonDomain}"
+    getRootdomains "${jsonFile}"
+} | sort -u
 
-# print results
-echo -e "${grepResultDomains}\n${grepResultDomains}" | sort -u
+rm -r "${tempDir}"
 

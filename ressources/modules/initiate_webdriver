@@ -28,12 +28,12 @@ randomUa = uas[random.randint(0,len(uas) - 1)].replace("\n","")
 uaPointer.close()
 options.set_preference("general.useragent.override", randomUa)
 
+# redirect
+options.set_preference("network.http.redirection-limit", 5)
+
 # prevent creation of geckodriver.log
 service = Service(log_output="/dev/null")
 driver = webdriver.Firefox(options=options, service=service)
-
-# redirect
-options.set_preference("network.http.redirection-limit", 5)
 
 # 10 seconds default wait for element to be clickable
 driver.implicitly_wait(10)

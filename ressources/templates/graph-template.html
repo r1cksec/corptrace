@@ -1,0 +1,842 @@
+<!DOCTYPE html>
+<!-- CORPTRACE_THEME is replaced by visualize.sh (light or dark) -->
+<html lang="en" class="CORPTRACE_THEME">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CorpTrace Visualization</title>
+    <style>
+        /* theme colors */
+        html.light
+        {
+            --background: white;
+            --link: #5b5959;
+            --edge-label: black;
+            --node: #5b5959;
+            --node-label: black;
+            --node-label-stroke: white;
+        }
+
+        html.dark
+        {
+            --background: black;
+            --link: #f2e5da;
+            --edge-label: #f2e5da;
+            --node: white;
+            --node-label: #F68B3D;
+            --node-label-stroke: black;
+        }
+
+        body, html
+        {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background-color: var(--background);
+        }
+
+        svg
+        {
+            width: 100%;
+            height: 100%;
+            border: 1px solid black;
+            display: block;
+            box-sizing: border-box;
+            touch-action: none;
+        }
+
+        .node
+        {
+            cursor: pointer;
+            fill: var(--node);
+            stroke-width: 1;
+        }
+
+        /* node found by rootdomain search */
+        .node.found
+        {
+            fill: #3CFF96;
+        }
+
+        /* node highlighted by attribute */
+        .node.highlighted
+        {
+            fill: #AA0000;
+        }
+
+        .link
+        {
+            stroke: var(--link);
+            stroke-opacity: 0.6;
+            stroke-dasharray: 3, 20;
+        }
+
+        .edge-label
+        {
+            font-size: 4px;
+            font-family: Hack, sans-serif;
+            fill: var(--edge-label);
+            opacity: 0;
+        }
+
+        .edge-label.visible
+        {
+            opacity: 1;
+        }
+
+        .node-label
+        {
+            fill: var(--node-label);
+            font-weight: bold;
+            /* create stroke around each letter of label */
+            paint-order: stroke;
+            stroke: var(--node-label-stroke);
+            stroke-width: 2px;
+            pointer-events: none;
+        }
+
+        text
+        {
+            font-family: Hack, sans-serif;
+            font-size: 7px;
+        }
+
+        .infobox
+        {
+            font-family: Hack, sans-serif;
+            position: fixed;
+            top: 10px;
+            left: 10px;
+            width: 300px;
+            /* keep the infobox inside the window, scroll long content */
+            max-height: calc(100vh - 20px);
+            overflow-y: auto;
+            /* wrap long values (e.g. nameserver lists) */
+            overflow-wrap: anywhere;
+            background: #333;
+            border: 1px solid #ddd;
+            border-radius: 3px;
+            padding: 10px;
+            box-shadow: 0 0 10px rgba(0,0,0,0.2);
+            box-sizing: border-box;
+        }
+
+        .toolBoxText
+        {
+            color: white;
+        }
+
+        .search-box
+        {
+            margin-bottom: 10px;
+        }
+
+        .search-box input
+        {
+            width: calc(100% - 80px);
+            padding: 5px;
+        }
+
+        .search-box button
+        {
+            width: 70px;
+            padding: 5px;
+            cursor: pointer;
+        }
+
+        .attribute-button
+        {
+            display: block;
+            margin-bottom: 5px;
+            padding: 5px;
+            background-color: #f0f0f0;
+            border: 1px solid #ddd;
+            border-radius: 3px;
+            cursor: pointer;
+        }
+
+        .attribute-button:hover
+        {
+            background-color: #e0e0e0;
+        }
+
+        #attributeButtons
+        {
+            display: flex;
+            /* wrap to the next line if needed */
+            flex-wrap: wrap;
+            /* add space between buttons */
+            gap: 5px;
+            margin-bottom: 10px;
+            justify-content: center;
+        }
+
+        #attributeButtons button
+        {
+            /* allows buttons to grow and shrink */
+            flex: 1 1 auto;
+            max-width: 100px;
+            text-align: center;
+        }
+
+        #copyRedNodes
+        {
+            margin: 10px;
+        }
+    </style>
+</head>
+<body>
+    <svg></svg>
+    <div class="infobox">
+        <div class="search-box">
+            <input type="text" id="searchInput" placeholder="Search for rootdomain...">
+            <button id="searchButton">Search</button>
+        </div>
+        <div id="infoboxContent"></div>
+        <p class="toolBoxText">Highlight Nodes:</p>
+        <div id="attributeButtons">
+            <button class="attribute-button" data-attribute="Whois Ip">ASN</button>
+            <button class="attribute-button" data-attribute="Whois Domain">Whois</button>
+            <button class="attribute-button" data-attribute="Nameserver">Nameserver</button>
+            <button class="attribute-button" data-attribute="Mailserver">Mailserver</button>
+            <button class="attribute-button" data-attribute="Title">Title</button>
+            <button class="attribute-button" data-attribute="Copyright">Copyright</button>
+            <button class="attribute-button" data-attribute="Favicon">Favicon</button>
+            <button class="attribute-button" data-attribute="Social Media">Social Media</button>
+            <button class="attribute-button" data-attribute="SPF">SPF</button>
+        </div>
+            <center><button id="copyRedNodes">Copy Nodes</button></center>
+    </div>
+    <script>
+/*CORPTRACE_DATA*/
+
+        const SVG_NS = "http://www.w3.org/2000/svg";
+        const svgElement = document.querySelector("svg");
+        const infoboxContent = document.getElementById("infoboxContent");
+
+        // count rootdomains and display inside toolbox
+        infoboxContent.textContent = `Total Rootdomains: ${data.length}`;
+        infoboxContent.className = "toolBoxText";
+
+        // ------------------------------------------------------------
+        // nodes and edges
+        // ------------------------------------------------------------
+
+        // place nodes on a spiral as start position
+        const nodes = data.map((item, i) => {
+            const radius = 10 * Math.sqrt(0.5 + i);
+            const angle = i * Math.PI * (3 - Math.sqrt(5));
+
+            return {
+                id: item.Rootdomain.trim(),
+                item: item,
+                Subdomains: item.Subdomains,
+                Emails: item.Emails,
+                x: radius * Math.cos(angle),
+                y: radius * Math.sin(angle),
+                vx: 0,
+                vy: 0,
+                // fixed position (set while and after dragging a node)
+                fx: null,
+                fy: null,
+                highlighted: false
+            };
+        });
+
+        const nodeById = new Map(nodes.map(node => [node.id, node]));
+
+        // json key of the relation and label of the edge
+        const relationTypes = [
+            ["Whois Ip relation", "ASN"],
+            ["Whois Domain relation", "Whois"],
+            ["Mailserver relation", "Mailserver"],
+            ["Nameserver relation", "Nameserver"],
+            ["Title relation", "Title"],
+            ["Copyright relation", "Copyright"],
+            ["Google Adsense relation", "GoogleAdsense"],
+            ["Google Analytics relation", "GoogleAnalytics"],
+            ["Social Media relation", "SocialMedia"],
+            ["Favicon relation", "Favicon"]
+        ];
+
+        // create edges
+        const links = [];
+        const linkByPair = new Map();
+
+        data.forEach(domain => {
+            const sourceId = domain.Rootdomain.trim();
+
+            relationTypes.forEach(([relationKey, type]) => {
+                if (!Array.isArray(domain[relationKey]))
+                {
+                    return;
+                }
+
+                domain[relationKey].forEach(relatedDomain => {
+                    const targetId = relatedDomain.trim();
+
+                    // skip relations to unknown nodes
+                    if (sourceId === targetId || !nodeById.has(sourceId) || !nodeById.has(targetId))
+                    {
+                        return;
+                    }
+
+                    // relations are mutual (a -> b and b -> a), so use one edge per pair of nodes
+                    const pair = sourceId < targetId ? `${sourceId}\n${targetId}` : `${targetId}\n${sourceId}`;
+                    let link = linkByPair.get(pair);
+
+                    if (!link)
+                    {
+                        link = { source: nodeById.get(sourceId), target: nodeById.get(targetId), types: [] };
+                        linkByPair.set(pair, link);
+                        links.push(link);
+                    }
+
+                    // append the relation type
+                    if (!link.types.includes(type))
+                    {
+                        link.types.push(type);
+                    }
+                });
+            });
+        });
+
+        // ------------------------------------------------------------
+        // svg elements
+        // ------------------------------------------------------------
+
+        function createSvgElement(name, attributes, parent)
+        {
+            const element = document.createElementNS(SVG_NS, name);
+
+            for (const [key, value] of Object.entries(attributes))
+            {
+                element.setAttribute(key, value);
+            }
+
+            parent.appendChild(element);
+            return element;
+        }
+
+        // container that is moved and scaled when zooming
+        const container = createSvgElement("g", {}, svgElement);
+        const linkGroup = createSvgElement("g", { class: "links" }, container);
+        const edgeLabelGroup = createSvgElement("g", { class: "edge-labels" }, container);
+        const nodeGroup = createSvgElement("g", { class: "nodes" }, container);
+        const nodeLabelGroup = createSvgElement("g", { class: "node-labels" }, container);
+
+        // define node size based on amount of subdomains and emails
+        function nodeRadius(node)
+        {
+            // parse subdomain and email counts as integers, treating ? as 0
+            const subdomainCount = node.Subdomains && node.Subdomains !== '?' ? parseInt(node.Subdomains, 10) : 0;
+            const emailCount = node.Emails && node.Emails !== '?' ? parseInt(node.Emails, 10) : 0;
+            const size = subdomainCount * 2 + emailCount;
+
+            // logarithmic scale: size 1 -> radius 3, size 800 -> radius 13
+            return size > 0 ? 3 + 10 * Math.log(size) / Math.log(800) : 5;
+        }
+
+        links.forEach(link => {
+            link.line = createSvgElement("line", { class: "link" }, linkGroup);
+
+            link.label = createSvgElement("text", {
+                class: "edge-label",
+                // vertical position of the text
+                dy: -1,
+                "text-anchor": "middle"
+            }, edgeLabelGroup);
+
+            link.label.textContent = link.types.join("/");
+        });
+
+        nodes.forEach(node => {
+            node.circle = createSvgElement("circle", { class: "node", r: nodeRadius(node) }, nodeGroup);
+
+            // position of label in regard to node
+            node.label = createSvgElement("text", {
+                class: "node-label",
+                dx: 10,
+                dy: -7,
+                "text-anchor": "middle"
+            }, nodeLabelGroup);
+
+            node.label.textContent = node.id;
+            node.circle.addEventListener("pointerdown", event => startNodeDrag(event, node));
+        });
+
+        // update positions of elements
+        function render()
+        {
+            links.forEach(link => {
+                link.line.setAttribute("x1", link.source.x);
+                link.line.setAttribute("y1", link.source.y);
+                link.line.setAttribute("x2", link.target.x);
+                link.line.setAttribute("y2", link.target.y);
+                link.label.setAttribute("x", (link.source.x + link.target.x) / 2);
+                link.label.setAttribute("y", (link.source.y + link.target.y) / 2);
+            });
+
+            nodes.forEach(node => {
+                node.circle.setAttribute("cx", node.x);
+                node.circle.setAttribute("cy", node.y);
+                node.label.setAttribute("x", node.x - 10);
+                node.label.setAttribute("y", node.y + 25);
+            });
+        }
+
+        // ------------------------------------------------------------
+        // force simulation
+        // ------------------------------------------------------------
+
+        const simulation = {
+            alpha: 1,
+            alphaMin: 0.001,
+            // alpha reaches alphaMin after 300 ticks
+            alphaDecay: 1 - Math.pow(0.001, 1 / 300),
+            alphaTarget: 0,
+            velocityDecay: 0.4,
+            running: false
+        };
+
+        const linkDistance = 100;
+        const chargeStrength = -100;
+        const chargeDistanceMax2 = 300 * 300;
+        const centerX = window.innerWidth / 2;
+        const centerY = (window.innerHeight - 100) / 2;
+
+        // nodes with many edges are pulled less by each single edge
+        const linkCount = new Map(nodes.map(node => [node, 0]));
+        links.forEach(link => {
+            linkCount.set(link.source, linkCount.get(link.source) + 1);
+            linkCount.set(link.target, linkCount.get(link.target) + 1);
+        });
+
+        links.forEach(link => {
+            const sourceCount = linkCount.get(link.source);
+            const targetCount = linkCount.get(link.target);
+            link.strength = 1 / Math.min(sourceCount, targetCount);
+            link.bias = sourceCount / (sourceCount + targetCount);
+        });
+
+        // random tiny value to separate nodes at the same position
+        function jiggle()
+        {
+            return (Math.random() - 0.5) * 1e-6;
+        }
+
+        function tick()
+        {
+            simulation.alpha += (simulation.alphaTarget - simulation.alpha) * simulation.alphaDecay;
+            const alpha = simulation.alpha;
+
+            // edges pull connected nodes to the link distance
+            links.forEach(link => {
+                const source = link.source;
+                const target = link.target;
+                let x = target.x + target.vx - source.x - source.vx || jiggle();
+                let y = target.y + target.vy - source.y - source.vy || jiggle();
+                let length = Math.sqrt(x * x + y * y);
+                length = (length - linkDistance) / length * alpha * link.strength;
+                x *= length;
+                y *= length;
+                target.vx -= x * link.bias;
+                target.vy -= y * link.bias;
+                source.vx += x * (1 - link.bias);
+                source.vy += y * (1 - link.bias);
+            });
+
+            // nodes repel each other
+            for (let i = 0; i < nodes.length; i++)
+            {
+                const a = nodes[i];
+
+                for (let j = i + 1; j < nodes.length; j++)
+                {
+                    const b = nodes[j];
+                    let x = b.x - a.x;
+                    let y = b.y - a.y;
+                    let distance2 = x * x + y * y;
+
+                    if (distance2 >= chargeDistanceMax2)
+                    {
+                        continue;
+                    }
+
+                    if (x === 0)
+                    {
+                        x = jiggle();
+                        distance2 += x * x;
+                    }
+
+                    if (y === 0)
+                    {
+                        y = jiggle();
+                        distance2 += y * y;
+                    }
+
+                    if (distance2 < 1)
+                    {
+                        distance2 = Math.sqrt(distance2);
+                    }
+
+                    const weight = chargeStrength * alpha / distance2;
+                    a.vx += x * weight;
+                    a.vy += y * weight;
+                    b.vx -= x * weight;
+                    b.vy -= y * weight;
+                }
+            }
+
+            // keep the center of all nodes in the center of the window
+            if (nodes.length > 0)
+            {
+                let meanX = 0;
+                let meanY = 0;
+
+                nodes.forEach(node => {
+                    meanX += node.x;
+                    meanY += node.y;
+                });
+
+                const shiftX = meanX / nodes.length - centerX;
+                const shiftY = meanY / nodes.length - centerY;
+
+                nodes.forEach(node => {
+                    node.x -= shiftX;
+                    node.y -= shiftY;
+                });
+            }
+
+            // move nodes
+            nodes.forEach(node => {
+                if (node.fx === null)
+                {
+                    node.vx *= 1 - simulation.velocityDecay;
+                    node.x += node.vx;
+                }
+                else
+                {
+                    node.x = node.fx;
+                    node.vx = 0;
+                }
+
+                if (node.fy === null)
+                {
+                    node.vy *= 1 - simulation.velocityDecay;
+                    node.y += node.vy;
+                }
+                else
+                {
+                    node.y = node.fy;
+                    node.vy = 0;
+                }
+            });
+        }
+
+        function step()
+        {
+            tick();
+            render();
+
+            if (simulation.alpha < simulation.alphaMin)
+            {
+                simulation.running = false;
+                return;
+            }
+
+            requestAnimationFrame(step);
+        }
+
+        function restartSimulation()
+        {
+            if (!simulation.running)
+            {
+                simulation.running = true;
+                requestAnimationFrame(step);
+            }
+        }
+
+        // ------------------------------------------------------------
+        // zoom and pan
+        // ------------------------------------------------------------
+
+        const view = { k: 1, x: 0, y: 0 };
+
+        function applyView()
+        {
+            container.setAttribute("transform", `translate(${view.x},${view.y}) scale(${view.k})`);
+        }
+
+        // convert mouse position to graph coordinates
+        function toGraphCoordinates(event)
+        {
+            const rect = svgElement.getBoundingClientRect();
+
+            return {
+                x: (event.clientX - rect.left - view.x) / view.k,
+                y: (event.clientY - rect.top - view.y) / view.k
+            };
+        }
+
+        // zoom by factor while keeping the point below the mouse in place
+        function zoomAt(event, factor)
+        {
+            const rect = svgElement.getBoundingClientRect();
+            const pointX = event.clientX - rect.left;
+            const pointY = event.clientY - rect.top;
+            const k = Math.min(20, Math.max(0.05, view.k * factor));
+
+            view.x = pointX - (pointX - view.x) * k / view.k;
+            view.y = pointY - (pointY - view.y) * k / view.k;
+            view.k = k;
+            applyView();
+        }
+
+        svgElement.addEventListener("wheel", event => {
+            event.preventDefault();
+            const delta = -event.deltaY * (event.deltaMode === 1 ? 0.05 : event.deltaMode ? 1 : 0.002);
+            zoomAt(event, Math.pow(2, delta));
+        }, { passive: false });
+
+        // double click zooms in, shift + double click zooms out
+        svgElement.addEventListener("dblclick", event => {
+            if (event.target.classList.contains("node"))
+            {
+                return;
+            }
+
+            zoomAt(event, event.shiftKey ? 0.5 : 2);
+        });
+
+        // drag background to move the graph
+        svgElement.addEventListener("pointerdown", event => {
+            if (event.button !== 0)
+            {
+                return;
+            }
+
+            svgElement.setPointerCapture(event.pointerId);
+            let lastX = event.clientX;
+            let lastY = event.clientY;
+
+            function onMove(moveEvent)
+            {
+                view.x += moveEvent.clientX - lastX;
+                view.y += moveEvent.clientY - lastY;
+                lastX = moveEvent.clientX;
+                lastY = moveEvent.clientY;
+                applyView();
+            }
+
+            function onEnd()
+            {
+                svgElement.removeEventListener("pointermove", onMove);
+                svgElement.removeEventListener("pointerup", onEnd);
+                svgElement.removeEventListener("pointercancel", onEnd);
+            }
+
+            svgElement.addEventListener("pointermove", onMove);
+            svgElement.addEventListener("pointerup", onEnd);
+            svgElement.addEventListener("pointercancel", onEnd);
+        });
+
+        // ------------------------------------------------------------
+        // node drag behavior (a click without movement selects the node)
+        // ------------------------------------------------------------
+
+        function startNodeDrag(event, node)
+        {
+            if (event.button !== 0)
+            {
+                return;
+            }
+
+            // do not move the background
+            event.stopPropagation();
+            node.circle.setPointerCapture(event.pointerId);
+
+            const startX = event.clientX;
+            const startY = event.clientY;
+            let moved = false;
+
+            simulation.alphaTarget = 0.3;
+            restartSimulation();
+            node.fx = node.x;
+            node.fy = node.y;
+
+            function onMove(moveEvent)
+            {
+                if (Math.hypot(moveEvent.clientX - startX, moveEvent.clientY - startY) > 3)
+                {
+                    moved = true;
+                }
+
+                const position = toGraphCoordinates(moveEvent);
+                node.fx = position.x;
+                node.fy = position.y;
+            }
+
+            function onEnd()
+            {
+                node.circle.removeEventListener("pointermove", onMove);
+                node.circle.removeEventListener("pointerup", onEnd);
+                node.circle.removeEventListener("pointercancel", onEnd);
+
+                // node stays at its new position
+                simulation.alphaTarget = 0;
+                node.fx = node.x;
+                node.fy = node.y;
+
+                if (!moved)
+                {
+                    handleNodeClick(node);
+                }
+            }
+
+            node.circle.addEventListener("pointermove", onMove);
+            node.circle.addEventListener("pointerup", onEnd);
+            node.circle.addEventListener("pointercancel", onEnd);
+        }
+
+        // ------------------------------------------------------------
+        // infobox, search, highlighting
+        // ------------------------------------------------------------
+
+        // handle click on a node
+        function handleNodeClick(node)
+        {
+            const nodeData = node.item;
+
+            // update the infobox content
+            infoboxContent.innerHTML = `
+                <strong>Rootdomain:</strong><br> ${nodeData['Rootdomain']}<br>
+                <br><strong>Subdomains:</strong> ${nodeData['Subdomains']}<br>
+                <strong>Emails:</strong> ${nodeData['Emails']}<br>
+                <br><strong>ASN:</strong><br>${nodeData['Whois Ip']}<br>
+                <br><strong>Whois:</strong><br>${nodeData['Whois Domain']}<br>
+                <br><strong>Nameserver:</strong><br>${nodeData['Nameserver']}<br>
+                <br><strong>Mailserver:</strong><br>${nodeData['Mailserver']}<br>
+                <br><strong>Title:</strong><br>${nodeData['Title']}<br>
+                <br><strong>SPF:</strong><br>${nodeData['SPF']}<br>
+            `;
+
+            // show only edge labels connected to the selected node
+            links.forEach(link => {
+                link.label.classList.toggle("visible", link.source === node || link.target === node);
+            });
+        }
+
+        function resetNodeColors()
+        {
+            nodes.forEach(node => {
+                node.highlighted = false;
+                node.circle.classList.remove("found", "highlighted");
+            });
+        }
+
+        // handle rootdomain/node search
+        document.getElementById("searchButton").addEventListener("click", function()
+        {
+            const searchBox = document.getElementById("searchInput");
+            const searchTerm = searchBox.value.trim().toLowerCase();
+
+            resetNodeColors();
+
+            if (!searchTerm)
+            {
+                return;
+            }
+
+            // find matching nodes
+            const foundNodes = nodes.filter(node => node.id.toLowerCase() === searchTerm);
+
+            if (foundNodes.length > 0)
+            {
+                // change color of matching nodes
+                foundNodes.forEach(node => node.circle.classList.add("found"));
+
+                // reset the search box background color
+                searchBox.style.backgroundColor = "";
+            }
+            else
+            {
+                // change color of search to red if no results are found
+                searchBox.style.backgroundColor = "red";
+
+                // reset the color after 1 second
+                setTimeout(() => {
+                    searchBox.style.backgroundColor = "";
+                }, 1000);
+            }
+        });
+
+        // get nodes with the same attributes
+        document.querySelectorAll('.attribute-button').forEach(button => {
+            button.addEventListener('click', function() {
+                const attribute = this.getAttribute('data-attribute');
+                const value = prompt(`Enter the value for ${attribute}:`);
+
+                // only look for nodes if attribute is not empty
+                if (value !== null)
+                {
+                    highlightNodesByAttribute(attribute, value.trim());
+                }
+            });
+        });
+
+        // decode html entities, remove whitespace and convert to lower case
+        function normalizeValue(value)
+        {
+            const textarea = document.createElement("textarea");
+            textarea.innerHTML = value.toString();
+            return textarea.value.toLowerCase().replace(/\s+/g, "");
+        }
+
+        function highlightNodesByAttribute(attribute, value)
+        {
+            resetNodeColors();
+
+            if (!value)
+            {
+                return;
+            }
+
+            const normalizedValue = value.toLowerCase().replace(/\s+/g, "");
+
+            // highlight nodes that match the attributes value
+            nodes.forEach(node => {
+                const attributeValue = node.item[attribute] ? normalizeValue(node.item[attribute]) : '';
+
+                if (attributeValue === normalizedValue)
+                {
+                    node.highlighted = true;
+                    node.circle.classList.add("highlighted");
+                }
+            });
+        }
+
+        document.getElementById('copyRedNodes').addEventListener('click', function()
+        {
+            // collect the rootdomains of all highlighted (red) nodes
+            const redNodeRootDomains = nodes.filter(node => node.highlighted).map(node => node.id);
+
+            // join them into a single string with each rootdomain on a new line
+            const textToCopy = redNodeRootDomains.join('\n');
+
+            // copy the text to the clipboard
+            navigator.clipboard.writeText(textToCopy).then(() => {
+                console.log('Rootdomains copied to clipboard:', redNodeRootDomains);
+            }).catch(err => {
+                console.error('Failed to copy text: ', err);
+            });
+        });
+
+        render();
+        applyView();
+        restartSimulation();
+    </script>
+</body>
+</html>

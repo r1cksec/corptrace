@@ -58,7 +58,7 @@ echo ""
 sudo apt update
 
 # install basic packets
-sudo apt install -y git wget python3 python3-venv python3-pip whois curl nmap libimage-exiftool-perl jq dnstwist bc
+sudo apt install -y git wget python3 python3-venv python3-pip whois curl nmap libimage-exiftool-perl jq dnstwist bc chromium
 
 echo ""
 echo "### Write modules.json"
@@ -105,7 +105,7 @@ validinKey=$(jq -r '.validin_com' ${pathToConfig})
 virustotalKey=$(jq -r '.virustotal_com' ${pathToConfig})
 xingPassword=$(jq -r '.xing_com_password' ${pathToConfig})
 xingUser=$(jq -r '.xing_com_user' ${pathToConfig})
-zoomeyeKey=$(jq -r '.zoomeye_hk' ${pathToConfig})
+zoomeyeKey=$(jq -r '.zoomeye_ai' ${pathToConfig})
 
 # ' inside xing password
 if [[ "${xingPassword}" == *"'"* ]]
@@ -219,6 +219,15 @@ else
     echo "dnsx is installed"
 fi
 
+if ! [ -x "$(command -v gowitness)" ] || [ "${force}" == "1" ]
+then
+    ${pathToTemp}/go/bin/go install github.com/sensepost/gowitness@latest
+    chmod +x ${pathToTemp}/bin/gowitness
+    sudo mv ${pathToTemp}/bin/gowitness /usr/local/bin
+else
+    echo "gowitness is installed"
+fi
+
 echo ""
 echo "### Compile Binary from Git."
 echo ""
@@ -249,45 +258,6 @@ then
     rm ${pathToTemp}/geckodriver.tar.gz
 else
     echo "geckodriver is installed"
-fi
-
-if ! [ -x "$(command -v gitleaks)" ] || [ "${force}" == "1" ]
-then
-    latestGitleaks=$(curl -sL https://api.github.com/repos/gitleaks/gitleaks/releases/latest | jq -r ".tag_name")
-    latestGitleaksNoV=$(echo ${latestGitleaks} | sed "s/v//")
-    wget "https://github.com/gitleaks/gitleaks/releases/download/${latestGitleaks}/gitleaks_${latestGitleaksNoV}_linux_x64.tar.gz" -O ${pathToTemp}/gitleaks.tar.gz
-    tar -xf ${pathToTemp}/gitleaks.tar.gz -C ${pathToTemp}
-    chmod +x ${pathToTemp}/gitleaks
-    sudo mv ${pathToTemp}/gitleaks /usr/local/bin
-    rm ${pathToTemp}/README.md ${pathToTemp}/LICENSE ${pathToTemp}/gitleaks.tar.gz
-else
-    echo "gitleaks is installed"
-fi
-
-if ! [ -x "$(command -v trufflehog)" ] || [ "${force}" == "1" ]
-then
-    latestTruffleHog=$(curl -sL https://api.github.com/repos/trufflesecurity/trufflehog/releases/latest | jq -r ".tag_name")
-    latestTruffleHogNoV=$(echo ${latestTruffleHog} | sed "s/v//")
-    wget "https://github.com/trufflesecurity/trufflehog/releases/download/${latestTruffleHog}/trufflehog_${latestTruffleHogNoV}_linux_amd64.tar.gz" -O ${pathToTemp}/truffleHog.tar.gz
-    tar -xf ${pathToTemp}/truffleHog.tar.gz -C ${pathToTemp}
-    chmod +x ${pathToTemp}/trufflehog
-    sudo mv ${pathToTemp}/trufflehog /usr/local/bin
-    rm ${pathToTemp}/README.md ${pathToTemp}/LICENSE ${pathToTemp}/truffleHog.tar.gz
-else
-    echo "trufflehog is installed"
-fi
-
-if ! [ -x "$(command -v noseyparker)" ] || [ "${force}" == "1" ]
-then
-    latestNoseyparker=$(curl -sL https://api.github.com/repos/praetorian-inc/noseyparker/releases/latest | jq -r ".tag_name")
-    wget "https://github.com/praetorian-inc/noseyparker/releases/download/${latestNoseyparker}/noseyparker-${latestNoseyparker}-x86_64-unknown-linux-gnu.tar.gz" -O ${pathToTemp}/noseyparker-x86_64-unknown-linux-gnu.tar.gz
-    # prevent directory "bin" conflict with "go install" 
-    mkdir ${pathToTemp}/noseyparker
-    tar -xf ${pathToTemp}/noseyparker-x86_64-unknown-linux-gnu.tar.gz -C ${pathToTemp}/noseyparker
-    chmod +x ${pathToTemp}/noseyparker/bin/noseyparker
-    sudo mv ${pathToTemp}/noseyparker/bin/noseyparker /usr/local/bin
-else
-    echo "noseyparker is installed"
 fi
 
 echo ""
@@ -322,6 +292,7 @@ git clone https://github.com/MattKeeley/Spoofy ${pathToGit}/Spoofy
 if ! [ -x "$(command -v spoofy)" ] || [ "${force}" == "1" ]
 then
     ${pathToPython}/bin/pip3 install -r ${pathToGit}/Spoofy/requirements.txt
+    ${pathToPython}/bin/pip3 install colorama
     echo "cd ${pathToGit}/Spoofy && ${pathToPython}/bin/python3 spoofy.py \"\$@\"" > ${pathToTemp}/spoofy
     chmod +x ${pathToTemp}/spoofy
     sudo mv ${pathToTemp}/spoofy /usr/local/bin

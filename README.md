@@ -56,8 +56,7 @@ Example of the visualization of the collected data:
 ## Help
 ```
 usage: corptrace.py [-h] -o OUTPUT [-e] [-v] [-p] [-g [{dark,light}]] [-to TIMEOUT] [-rl RISKLEVEL] [-ta THREADAMOUNT] [-em [EXCLUDEMODULES ...]]
-                    [-im [INCLUDEMODULES ...]] [-a ASN] [-c COMPANY] [-d DOMAIN] [-f FILEDOMAINS] [-gu GITHUBUSER] [-gi GOOGLEID] [-i IPCIDR] [-n NAMESERVER]
-                    [-r REPOSITORY]
+                    [-im [INCLUDEMODULES ...]] [-a ASN] [-c COMPANY] [-d DOMAIN] [-fh FILEHOSTS] [-fd FILEDOMAINS] [-gu GITHUBUSER] [-gi GOOGLEID] [-i IPCIDR] [-n NAMESERVER]
 
 Automate OSINT/Recon assessment.
 Use at your own risk.
@@ -69,8 +68,12 @@ python3 corptrace.py -o /tmp/out -d r1cksec.de
 Execute modules for given github user:
 python3 corptrace.py -o /tmp/out -gu r1cksec -e
 
-Print syntax of modules for given file containing domains:
-python3 corptrace.py -o /tmp/out -f /tmp/domains -v
+Print syntax of modules for given file containing domains (-fd: only domains, one per line):
+python3 corptrace.py -o /tmp/out -fd /tmp/domains -v
+
+Screenshot port 80, 443, 8080 and 8443 of each host in a file (-fh: domains and/or IP ranges in CIDR notation, one per line).
+Only used by gowitness_screenshot_hosts (risk level 3), repeated runs extend the same database:
+python3 corptrace.py -o /tmp/out -fh /tmp/hosts -rl 3 -e
 
 Only execute modules that contain at least one of the given substring in their name:
 python3 corptrace.py -o /tmp/out -c 'companyName' -im shodan -e
@@ -94,7 +97,7 @@ options:
   -g [{dark,light}], --graph [{dark,light}]
                         generate graph using dnsx_get_coherent_domains results
   -to TIMEOUT, --timeOut TIMEOUT
-                        maximal time that a single thread is allowed to run in seconds (default 1200)
+                        maximal time that a single thread is allowed to run in seconds (default 1800, 0 disables the timeout)
   -rl RISKLEVEL, --riskLevel RISKLEVEL
                         set maximal riskLevel for modules (possible values 1-4, 2 is default)
   -ta THREADAMOUNT, --threadAmount THREADAMOUNT
@@ -106,12 +109,12 @@ options:
   -a ASN, --asn ASN
   -c COMPANY, --company COMPANY
   -d DOMAIN, --domain DOMAIN
-  -f FILEDOMAINS, --filedomains FILEDOMAINS
+  -fh FILEHOSTS, --fileHosts FILEHOSTS
+  -fd FILEDOMAINS, --fileDomains FILEDOMAINS
   -gu GITHUBUSER, --githubUser GITHUBUSER
   -gi GOOGLEID, --googleId GOOGLEID
   -i IPCIDR, --ipcidr IPCIDR
   -n NAMESERVER, --nameserver NAMESERVER
-  -r REPOSITORY, --repository REPOSITORY
 ```
 
 ## Modules
@@ -125,12 +128,11 @@ options:
 - dnsreaper
 - dnstwist
 - dnsx_get_coherent_domains
-- git_get_secrets
-- git_grep_commits
 - github_get_organisation_member
 - github_get_repositories
 - github_search_accounts
 - google_get_linkedIn_employees
+- gowitness_screenshot_hosts
 - startpage_get_pdf_metadata
 - gpg_get_emails
 - grayhatwarfare_get_buckets
@@ -145,19 +147,16 @@ options:
 - networksdb_get_ipranges_from_company
 - networksdb_get_rootdomains_from_cidr
 - nmap_get_tls_alternative_names
-- nmap_reverse_lookup
 - northdata_get_company_names
 - robtex_get_rootdomains
 - securitytrails_get_ip_history
 - shodan_get_ports_from_cidr
 - shodan_get_rootdomains_from_company
 - shodan_get_rootdomains_from_domain
-- skymem_get_mails
 - spk
 - spoofy
 - subdomaincenter_get_subdomains
 - subfinder
-- tmdb_get_company_names
 - tomba_get_emails
 - urlscan_get_rootdomains_from_company
 - urlscan_get_rootdomains_from_domain
@@ -169,5 +168,5 @@ options:
 - whois_get_ips
 - xing_get_employees
 - zoomeye_get_rootdomains_from_domain
-- whoxy_get_rootdomains
+
 

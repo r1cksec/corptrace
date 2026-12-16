@@ -31,7 +31,7 @@ github=$(echo "${apiKeys}" | jq -r '.github_com')
 if [[ ! -z ${github} ]]
 then
     echo "# github.com"
-    curl -s "https://api.github.com/rate_limit" -H "Authorization: Bearer ${github}" | jq -r '.rate | "\(.used)/\(.limit) -> \(.reset | strftime("%Y-%m-%d %H:%M:%S"))"'
+    curl -s "https://api.github.com/rate_limit" -H "Authorization: Bearer ${github}" | jq -r 'if .rate then .rate | "\(.used)/\(.limit) -> \(.reset | strftime("%Y-%m-%d %H:%M:%S"))" else "Error: \(.message // "unexpected response")" end'
     echo ""
 fi
 

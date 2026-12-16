@@ -21,7 +21,8 @@ saveFile="$(echo ${cidr} | sed 's/[^[:alnum:]]/_/g')"
 echo "${result}" | jq -c > ${outPath}/validin-rootdomains-cidr-${saveFile}.json
 timestampFile="${outPath}/validin-rootdomains-timestamps-${saveFile}.csv"
 echo "Domain history of ${cidr}:" > ${timestampFile}
-echo "${result}" | jq -r '.records .A[] | "\(.value) ; \(.first_seen | strftime("%Y-%m-%d")) ; \(.last_seen | strftime("%Y-%m-%d"))"' | sort -t ';' -k 3 -r >> ${timestampFile}
+# .A[]? prevents an error if the range does not contain any A record
+echo "${result}" | jq -r '.records .A[]? | "\(.value) ; \(.first_seen | strftime("%Y-%m-%d")) ; \(.last_seen | strftime("%Y-%m-%d"))"' | sort -t ';' -k 3 -r >> ${timestampFile}
 
-echo "${result}" | jq -r '.records .A[] .value' | awk -F '.' '{print $(NF-1)"."$NF}' | sort -u
+echo "${result}" | jq -r '.records .A[]? .value' | awk -F '.' '{print $(NF-1)"."$NF}' | sort -u
 
