@@ -81,8 +81,10 @@ then
 fi
 
 # read api keys
+alienvaultKey=$(jq -r '.alienvault_com' ${pathToConfig})
 bevigilKey=$(jq -r '.bevigil_com' ${pathToConfig})
 bufferoverKey=$(jq -r '.bufferover_run' ${pathToConfig})
+dnsdumpsterKey=$(jq -r '.dnsdumpster_com' ${pathToConfig})
 fullhuntKey=$(jq -r '.fullhunt_io' ${pathToConfig})
 githubKey=$(jq -r '.github_com' ${pathToConfig})
 grayhatwarfareKey=$(jq -r '.grayhatwarfare_com' ${pathToConfig})
@@ -95,7 +97,6 @@ networksdbKey=$(jq -r '.networksdb_io' ${pathToConfig})
 projectdiscoveryKey=$(jq -r '.projectdiscovery_io_key' ${pathToConfig})
 projectdiscoveryUser=$(jq -r '.projectdiscovery_io_user' ${pathToConfig})
 pugreconKey=$(jq -r '.pugrecon_com' ${pathToConfig})
-rsecloudKey=$(jq -r '.rsecloud_com' ${pathToConfig})
 robtexKey=$(jq -r '.robtex_com' ${pathToConfig})
 securitytrailsKey=$(jq -r '.securitytrails_com' ${pathToConfig})
 shodanKey=$(jq -r '.shodan_io' ${pathToConfig})
@@ -123,24 +124,32 @@ escapePassword() {
 xingPassword=$(escapePassword "${xingPassword}")
 linkedinPassword=$(escapePassword "${linkedinPassword}")
 
+# subfinder expects the zoomeye key in the format host:key (otherwise the source is skipped)
+zoomeyeSubfinderKey=""
+if [ -n "${zoomeyeKey}" ]
+then
+    zoomeyeSubfinderKey="zoomeye.ai:${zoomeyeKey}"
+fi
+
 # write config for subfinder
 cat > ${pathToBuild}/subfinder.config << EOL
+alienvault: [${alienvaultKey}]
 bevigil: [${bevigilKey}]
 bufferover: [${bufferoverKey}]
 certspotter: [${sslmateKey}]
 chaos: [${projectdiscoveryKey}]
+dnsdumpster: [${dnsdumpsterKey}]
 fullhunt: [${fullhuntKey}]
 github: [${githubKey}]
-hunter: [${hunterKey}]
 leakix: [${leakixKey}]
 netlas: [${netlasKey}]
 pugrecon: [${pugreconKey}]
-rsecloud: [${rsecloudKey}]
 robtex: [${robtexKey}]
 securitytrails: [${securitytrailsKey}]
 shodan: [${shodanKey}]
+urlscan: [${urlscanKey}]
 virustotal: [${virustotalKey}]
-zoomeyeapi: [${zoomeyeKey}]
+zoomeyeapi: [${zoomeyeSubfinderKey}]
 EOL
 
 # write config for dnsx
@@ -356,4 +365,5 @@ deactivate
 sudo rm -rf ${pathToTemp}
 echo ""
 echo "Done"
+
 

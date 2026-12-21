@@ -102,9 +102,7 @@ collectResults "${resultDir}/validin_get_rootdomains_from_cidr" "validin_get_roo
 
 collectResults "${resultDir}/massdns" "massdns-" "" "subdomains"
 collectResults "${resultDir}/myssl_get_subdomains" "myssl_get_subdomains-" "" "subdomains"
-collectResults "${resultDir}/subdomaincenter_get_subdomains" "subdomaincenter_get_subdomains-" "" "subdomains"
 collectResults "${resultDir}/subfinder" "subfinder-" "" "subdomains"
-collectResults "${resultDir}/urlscan_get_subdomains" "urlscan_get_subdomains-" ".txt" "subdomains"
 
 # create email files
 collectResults "${resultDir}/gpg_get_emails" "gpg_get_emails-" "" "emails"
@@ -172,5 +170,4 @@ do
 
     printf "%-40s %-30s %-30s %-30s\n" "${domain}" "${countSubdomains}" "${countEmails}" "${spoofable}"
 done
-
 

@@ -11,7 +11,7 @@ Some of these modules require API keys. These keys can be stored in the `build/c
 <br>
 <br>
 Since CorpTrace calls multiple endpoints, repeated execution of the tool can lead to the IP address in used being blocked or the API keys being exhausted.
-It is possible to obtain an overview of the consumption of the individual API keys using `ressources/scripts/print_api_keys.sh`.
+It is possible to obtain an overview of the consumption of the individual API keys using `ressources/scripts/print-api-keys.sh`.
 <br>
 <br>
 Each module has its own risk level.
@@ -155,12 +155,10 @@ options:
 - shodan_get_rootdomains_from_domain
 - spk
 - spoofy
-- subdomaincenter_get_subdomains
 - subfinder
 - tomba_get_emails
 - urlscan_get_rootdomains_from_company
 - urlscan_get_rootdomains_from_domain
-- urlscan_get_subdomains
 - validin_get_rootdomains_from_cidr
 - validin_get_rootdomains_from_domain
 - validin_get_subdomains_from_domain
@@ -168,4 +166,5 @@ options:
 - whois_get_ips
 - xing_get_employees
 - zoomeye_get_rootdomains_from_domain
+
 
