@@ -3,6 +3,7 @@ import argparse
 from concurrent.futures import ThreadPoolExecutor
 import json
 import os
+import re
 import shlex
 import signal
 import subprocess
@@ -27,13 +28,8 @@ removeOutFile = If this value is set to 1, the list will not contain:
 <outputFile>
 """
 def getVariablesFromString(syntax, removeOutFile):
-    requiredVars = []
-    splittedSyntax = syntax.split("<")
-
-    for currSpl in splittedSyntax:
-        if (">" in currSpl):
-            variableOfTempl = currSpl.split(">")
-            requiredVars.append(variableOfTempl[0])
+    # regex for only <letters> are variables
+    requiredVars = re.findall(r"<([A-Za-z]+)>", syntax)
 
     if (removeOutFile == 1):
         if ("outputFile" in requiredVars):

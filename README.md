@@ -131,7 +131,6 @@ options:
 - github_get_organisation_member
 - github_get_repositories
 - github_search_accounts
-- google_get_linkedIn_employees
 - gowitness_screenshot_hosts
 - startpage_get_pdf_metadata
 - gpg_get_emails
@@ -141,6 +140,7 @@ options:
 - hackertarget_get_rootdomains_from_nameserver
 - handelsregister_get_company_names
 - hunter_get_emails
+- linkedin_get_employees
 - massdns
 - myssl_get_subdomains
 - networksdb_get_company_names_from_domain
@@ -168,5 +168,4 @@ options:
 - whois_get_ips
 - xing_get_employees
 - zoomeye_get_rootdomains_from_domain
-
 

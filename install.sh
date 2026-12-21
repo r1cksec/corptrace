@@ -87,6 +87,8 @@ fullhuntKey=$(jq -r '.fullhunt_io' ${pathToConfig})
 githubKey=$(jq -r '.github_com' ${pathToConfig})
 grayhatwarfareKey=$(jq -r '.grayhatwarfare_com' ${pathToConfig})
 hunterKey=$(jq -r '.hunter_io' ${pathToConfig})
+linkedinPassword=$(jq -r '.linkedin_com_password // empty' ${pathToConfig})
+linkedinUser=$(jq -r '.linkedin_com_user // empty' ${pathToConfig})
 leakixKey=$(jq -r '.leakix_net' ${pathToConfig})
 netlasKey=$(jq -r '.netlas_io' ${pathToConfig})
 networksdbKey=$(jq -r '.networksdb_io' ${pathToConfig})
@@ -103,16 +105,23 @@ tombaKeys=$(jq -r '.tomba_io_ts' ${pathToConfig})
 urlscanKey=$(jq -r '.urlscan_io' ${pathToConfig})
 validinKey=$(jq -r '.validin_com' ${pathToConfig})
 virustotalKey=$(jq -r '.virustotal_com' ${pathToConfig})
-xingPassword=$(jq -r '.xing_com_password' ${pathToConfig})
-xingUser=$(jq -r '.xing_com_user' ${pathToConfig})
+xingPassword=$(jq -r '.xing_com_password // empty' ${pathToConfig})
+xingUser=$(jq -r '.xing_com_user // empty' ${pathToConfig})
 zoomeyeKey=$(jq -r '.zoomeye_ai' ${pathToConfig})
 
-# ' inside xing password
-if [[ "${xingPassword}" == *"'"* ]]
-then
-    echo "No ' inside xing password allowed."
-    exit 1
-fi
+# escape passwords
+escapePassword() {
+    local value="${1//\'/\'\\\'\'}"
+    value="${value//\\/\\\\}"
+    value="${value//\"/\\\"}"
+    value="${value//\\/\\\\}"
+    value="${value//&/\\&}"
+    value="${value//|/\\|}"
+    printf '%s' "${value}"
+}
+
+xingPassword=$(escapePassword "${xingPassword}")
+linkedinPassword=$(escapePassword "${linkedinPassword}")
 
 # write config for subfinder
 cat > ${pathToBuild}/subfinder.config << EOL
@@ -155,6 +164,8 @@ sed -e "s|REPLACE-GITHUB-APIKEY|${githubKey}|g" \
     -e "s|REPLACE-GRAYHATWARFARE-APIKEY|${grayhatwarfareKey}|g" \
     -e "s|REPLACE-HUNTER-APIKEY|${hunterKey}|g" \
     -e "s|REPLACE-RESSOURCE-PATH|${pathToRessources}|g" \
+    -e "s|REPLACE-LINKEDIN-USER|${linkedinUser}|g" \
+    -e "s|REPLACE-LINKEDIN-PASSWORD|${linkedinPassword}|g" \
     -e "s|REPLACE-NETWORKSDB-APIKEY|${networksdbKey}|g" \
     -e "s|REPLACE-ROBTEX-APIKEY|${robtexKey}|g" \
     -e "s|REPLACE-SECURITYTRAILS-APIKEY|${securitytrailsKey}|g" \
@@ -278,6 +289,7 @@ else
 fi
 
 git clone https://github.com/punk-security/dnsreaper ${pathToGit}/dnsreaper
+${pathToPython}/bin/pip3 install "setuptools<81"
 if ! [ -x "$(command -v dnsreaper)" ] || [ "${force}" == "1" ]
 then
     ${pathToPython}/bin/pip3 install -r ${pathToGit}/dnsreaper/requirements.txt
@@ -344,5 +356,4 @@ deactivate
 sudo rm -rf ${pathToTemp}
 echo ""
 echo "Done"
-
 

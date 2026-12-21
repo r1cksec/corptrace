@@ -12,7 +12,6 @@
     {"name": "github_get_repositories", "riskLevel": "1", "syntax": "curl -s 'https://api.github.com/users/<githubUser>/repos' | jq -r '.[] .html_url' > <outputFile> 2>&1"},
     {"name": "github_search_accounts", "riskLevel": "2", "syntax": "github_search_accounts '<company>' > <outputFile> 2>&1"},
     {"name": "gowitness_screenshot_hosts", "riskLevel": "3", "syntax": "gowitness_screenshot_hosts '<fileHosts>' <outputDirectory> > <outputFile> 2>&1"},
-    {"name": "google_get_linkedIn_employees", "riskLevel": "3", "syntax": "google_get_linkedIn_employees '<company>' > <outputFile> 2>&1"},
     {"name": "startpage_get_pdf_metadata", "riskLevel": "2", "syntax": "startpage_get_pdf_metadata '<domain>' > <outputFile> 2>&1"},
     {"name": "gpg_get_emails", "riskLevel": "1", "syntax": "gpg_get_emails '<domain>' > <outputFile> 2>&1"},
     {"name": "grayhatwarfare_get_buckets", "riskLevel": "2", "syntax": "grayhatwarfare_get_buckets '<company>' <outputDirectory> 'REPLACE-GRAYHATWARFARE-APIKEY' > <outputFile> 2>&1"},
@@ -21,13 +20,14 @@
     {"name": "hackertarget_get_rootdomains_from_nameserver", "riskLevel": "2", "syntax": "curl -s 'https://api.hackertarget.com/findshareddns/?q=<nameserver>' > <outputFile> 2>&1"},
     {"name": "handelsregister_get_company_names", "riskLevel": "2", "syntax": "handelsregister_get_company_names '<company>' > <outputFile> 2>&1"},
     {"name": "hunter_get_emails", "riskLevel": "2", "syntax": "hunter_get_emails '<domain>' <outputDirectory> 'REPLACE-HUNTER-APIKEY' > <outputFile> 2>&1"},
+    {"name": "linkedin_get_employees", "riskLevel": "3", "syntax": "linkedin_get_employees '<company>' 'REPLACE-LINKEDIN-USER' 'REPLACE-LINKEDIN-PASSWORD' > <outputFile> 2>&1"},
     {"name": "massdns", "riskLevel": "4", "syntax": "cat REPLACE-RESSOURCE-PATH/wordlists/subdomains-top1million-110000.txt | awk -F \" \" -v domain='<domain>' '{print $1\".\"domain}' | massdns -r REPLACE-RESSOURCE-PATH/wordlists/resolvers.txt -t A -o S -w <outputFile> > /dev/null 2>&1"},
     {"name": "myssl_get_subdomains", "riskLevel": "1", "syntax": "myssl_get_subdomains '<domain>' > <outputFile> 2>&1"},
     {"name": "networksdb_get_company_names_from_domain", "riskLevel": "2", "syntax": "networksdb_get_company_names_from_domain '<domain>' <outputDirectory> 'REPLACE-NETWORKSDB-APIKEY' > <outputFile> 2>&1"},
     {"name": "networksdb_get_ipranges_from_company", "riskLevel": "2", "syntax": "networksdb_get_ipranges_from_company '<company>' <outputDirectory> 'REPLACE-NETWORKSDB-APIKEY' > <outputFile> 2>&1"},
     {"name": "networksdb_get_rootdomains_from_cidr", "riskLevel": "3", "syntax": "networksdb_get_rootdomains_from_cidr '<ipcidr>' > <outputFile> 2>&1"},
     {"name": "nmap_get_tls_alternative_names", "riskLevel": "3", "syntax": "nmap_get_tls_alternative_names '<ipcidr>' > <outputFile> 2>&1"},
-    {"name": "northdata_get_company_names", "riskLevel": "3", "syntax": "northdata_get_company_names '<company>' 10 > <outputFile> 2>&1"},
+    {"name": "northdata_get_company_names", "riskLevel": "2", "syntax": "northdata_get_company_names '<company>' 10 > <outputFile> 2>&1"},
     {"name": "robtex_get_rootdomains", "riskLevel": "2", "syntax": "robtex_get_rootdomains '<domain>' > <outputFile> 2>&1"},
     {"name": "securitytrails_get_ip_history", "riskLevel": "2", "syntax": "securitytrails_get_ip_history '<domain>' <outputDirectory> 'REPLACE-SECURITYTRAILS-APIKEY' > <outputFile> 2>&1"},
     {"name": "shodan_get_ports_from_cidr", "riskLevel": "2", "syntax": "shodan_get_ports_from_cidr '<ipcidr>' <outputDirectory> 'REPLACE-SHODAN-APIKEY' > <outputFile> 2>&1"},
@@ -46,7 +46,7 @@
     {"name": "validin_get_rootdomains_from_nameserver", "riskLevel": "1", "syntax": "curl -s -H 'Authorization: BEARER REPLACE-VALIDIN-APIKEY' 'https://app.validin.com/api/axon/domain/dns/history/<nameserver>/NS_FOR' | jq -r '.records.NS_FOR[].value' > <outputFile> 2>&1"},
     {"name": "validin_get_subdomains_from_domain", "riskLevel": "1", "syntax": "curl -s -H 'Authorization: BEARER REPLACE-VALIDIN-APIKEY' 'https://app.validin.com/api/axon/domain/subdomains/<domain>' | jq -r '.records.subdomains[].value' > <outputFile> 2>&1"},
     {"name": "whois_get_ips", "riskLevel": "1", "syntax": "whois -h whois.radb.net -- '-i origin <asn>' | grep -E '([0-9.]+){4}/[0-9]+' -C 1 > <outputFile> 2>&1"},
-    {"name": "xing_get_employees", "riskLevel": "2", "syntax": "xing_get_employees '<domain>' 'REPLACE-XING-USER' 'REPLACE-XING-PASSWORD' > <outputFile> 2>&1"},
+    {"name": "xing_get_employees", "riskLevel": "3", "syntax": "xing_get_employees '<company>' 'REPLACE-XING-USER' 'REPLACE-XING-PASSWORD' > <outputFile> 2>&1"},
     {"name": "zoomeye_get_rootdomains_from_domain", "riskLevel": "3", "syntax": "zoomeye_get_rootdomains_from_domain '<domain>' <outputDirectory> 'REPLACE-ZOOMEYE-APIKEY' > <outputFile> 2>&1"}
 ]
 

@@ -56,6 +56,26 @@ except:
     print("No further nodes found for: " + driver.current_url)
     print("")
 
+def getNodeHref(node):
+    try:
+        href = driver.execute_script(
+            "var e = arguments[0];"
+            "var a = e.closest('a') || e.querySelector('a') || e;"
+            "var h = a.getAttribute('href') || a.getAttribute('xlink:href') || a.href;"
+            "if (h && typeof h === 'object' && 'baseVal' in h) { h = h.baseVal; }"
+            "return (typeof h === 'string') ? h : null;", node)
+    except:
+        return None
+
+    if not href:
+        return None
+    if href.startswith("http"):
+        parts = href.split("/", 3)
+        href = "/" + parts[3] if len(parts) > 3 else None
+    if not href or not href.startswith("/"):
+        return None
+    return href
+
 nodeNames = []
 nodeHref = []
 nodeHrefDone = []
@@ -66,8 +86,7 @@ startNodeSplit = currentUrl.split("/")
 startNodeName = startNodeSplit[3].split(",")
 cleanStartNodeName = urllib.parse.unquote(startNodeName[0]).replace("+" ," ")
 
-# url scheme: https://www.northdata.com/companyName/locationOfLaw
-# some companies do not have locationOfLaw
+# url scheme: https://www.northdata.com/companyName/locationOfLaw (some companies do not have locationOfLaw)
 try:
     startNodeHref = startNodeSplit[3] + "/" + startNodeSplit[4]
 except:
@@ -92,14 +111,14 @@ for node in nodes:
 
     icon = node.text[0].encode('utf-8')
     name = node.text[1:]
-    href = node.get_attribute("href")
+    href = getNodeHref(node)
 
     # check if the icon is a company, otherwise skip node
     if (icon == b'\xef\x86\xad'):
         if (href not in nodeHref):
             if (href is not None):
                 nodeNames.append(urllib.parse.unquote(name).replace("+", " "))
-                nodeHref.append(href["animVal"])
+                nodeHref.append(href)
 
 counter = 1
 
@@ -147,13 +166,13 @@ while 1:
                 try:
                     icon = node.text[0].replace("\n","")
                     name = node.text[1:]
-                    href = node.get_attribute("href")
+                    href = getNodeHref(node)
 
                     if (icon == "\uf1ad"):
                         if (href is not None):
-                            if (href["animVal"] not in nodeHref):
+                            if (href not in nodeHref):
                                 nodeNames.append(urllib.parse.unquote(name).replace("+", " "))
-                                nodeHref.append(href["animVal"])
+                                nodeHref.append(href)
                 except:
                     pass
 
